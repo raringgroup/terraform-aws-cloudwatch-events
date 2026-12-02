@@ -11,3 +11,4 @@ Modifications by Raring Group LLC:
 - Removed the Cloud Posse build-harness Makefile, generated README and shared CI workflows; added a local lint Makefile.
 - The internal event rule context (eventbridge_context) uses the Raring Group context module.
 - The example uses raringgroup/terraform-aws-kms-key and raringgroup/terraform-aws-sns-topic.
+- Added optional schedule, input transformer, input, input path, dead-letter queue, retry policy and SQS FIFO message group inputs; the rule state now follows cloudwatch_event_rule_is_enabled; added rule name and target id outputs.

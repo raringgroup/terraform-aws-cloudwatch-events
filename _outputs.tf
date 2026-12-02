@@ -26,3 +26,13 @@ output "aws_cloudwatch_event_rule_arn" {
   description = "The Amazon Resource Name (ARN) of the rule."
   value       = try(aws_cloudwatch_event_rule.event_rule[0].arn, "")
 }
+
+output "aws_cloudwatch_event_rule_name" {
+  description = "The name of the rule (null when the module is disabled)."
+  value       = one(aws_cloudwatch_event_rule.event_rule[*].name)
+}
+
+output "aws_cloudwatch_event_target_id" {
+  description = "The unique target assignment id (null when the module is disabled)."
+  value       = one(aws_cloudwatch_event_target.event_target[*].target_id)
+}
