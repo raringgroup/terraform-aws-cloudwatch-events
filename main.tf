@@ -27,23 +27,80 @@ module "eventbridge_context" {
   attributes      = []
 }
 
+## Rule
 resource "aws_cloudwatch_event_rule" "event_rule" {
-  count          = module.eventbridge_context.enabled ? 1 : 0
-  name           = module.eventbridge_context.id
-  description    = var.cloudwatch_event_rule_description != "" ? var.cloudwatch_event_rule_description : module.eventbridge_context.id_full
-  event_bus_name = var.source_event_bus_name
-  event_pattern  = jsonencode(var.cloudwatch_event_rule_pattern)
+  count = module.eventbridge_context.enabled ? 1 : 0
+
+  name                = module.eventbridge_context.id
+  description         = var.cloudwatch_event_rule_description != "" ? var.cloudwatch_event_rule_description : module.eventbridge_context.id_full
+  event_bus_name      = var.source_event_bus_name
+  event_pattern       = var.cloudwatch_event_rule_pattern == null ? null : jsonencode(var.cloudwatch_event_rule_pattern)
+  schedule_expression = var.cloudwatch_event_rule_schedule_expression
+  state               = var.cloudwatch_event_rule_is_enabled ? "ENABLED" : "DISABLED"
 
   tags = module.context.tags
+
+  lifecycle {
+    precondition {
+      condition     = var.cloudwatch_event_rule_pattern != null || var.cloudwatch_event_rule_schedule_expression != null
+      error_message = "The rule needs an event pattern, a schedule expression or both: set cloudwatch_event_rule_pattern and/or cloudwatch_event_rule_schedule_expression."
+    }
+  }
 }
 
+
+## Target
 resource "aws_cloudwatch_event_target" "event_target" {
   count = module.eventbridge_context.enabled ? 1 : 0
 
-  rule           = try(aws_cloudwatch_event_rule.event_rule[0].name, "")
+  rule           = one(aws_cloudwatch_event_rule.event_rule[*].name)
   target_id      = var.cloudwatch_event_target_id
   arn            = var.cloudwatch_event_target_arn
   role_arn       = var.cloudwatch_event_target_role_arn
   event_bus_name = var.target_event_bus_name
-}
+  input          = var.cloudwatch_event_target_input
+  input_path     = var.cloudwatch_event_target_input_path
 
+  dynamic "input_transformer" {
+    for_each = var.cloudwatch_event_target_input_transformer == null ? [] : [var.cloudwatch_event_target_input_transformer]
+    content {
+      input_paths    = input_transformer.value.input_paths
+      input_template = input_transformer.value.input_template
+    }
+  }
+
+  dynamic "dead_letter_config" {
+    for_each = var.cloudwatch_event_target_dead_letter_arn == null ? [] : [var.cloudwatch_event_target_dead_letter_arn]
+    content {
+      arn = dead_letter_config.value
+    }
+  }
+
+  dynamic "retry_policy" {
+    for_each = var.cloudwatch_event_target_retry_policy == null ? [] : [var.cloudwatch_event_target_retry_policy]
+    content {
+      maximum_event_age_in_seconds = retry_policy.value.maximum_event_age_in_seconds
+      maximum_retry_attempts       = retry_policy.value.maximum_retry_attempts
+    }
+  }
+
+  dynamic "sqs_target" {
+    for_each = var.cloudwatch_event_target_sqs_message_group_id == null ? [] : [var.cloudwatch_event_target_sqs_message_group_id]
+    content {
+      message_group_id = sqs_target.value
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = length([
+        for v in [
+          var.cloudwatch_event_target_input,
+          var.cloudwatch_event_target_input_path,
+          var.cloudwatch_event_target_input_transformer,
+        ] : v if v != null
+      ]) <= 1
+      error_message = "Set at most one of cloudwatch_event_target_input, cloudwatch_event_target_input_path and cloudwatch_event_target_input_transformer."
+    }
+  }
+}
